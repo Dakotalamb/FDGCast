@@ -12,7 +12,7 @@ $venv = Join-Path $root '.build-venv'
 if (-not (Test-Path $ObsSdkPrefix) -or -not (Test-Path $QtPrefix)) {
   throw 'Provide installed OBS development artifacts and matching Qt6 prefix paths.'
 }
-if (-not (Test-Path $IsccPath)) { throw 'Install Inno Setup 6 and supply -IsccPath if installed elsewhere.' }
+if (-not (Test-Path $IsccPath)) { throw 'Install Inno Setup 6.7.4 or newer and supply -IsccPath if installed elsewhere.' }
 if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { throw 'CMake is required.' }
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) { throw 'Python 3.11+ with py launcher is required.' }
 
@@ -38,6 +38,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Python dependency installation failed.' }
   --specpath (Join-Path $root 'build-pyinstaller') (Join-Path $root 'launcher.py')
 if ($LASTEXITCODE -ne 0) { throw 'FDGCast companion freeze failed.' }
 if (-not (Test-Path (Join-Path $root 'dist\FDGCast\FDGCast.exe'))) { throw 'Companion executable missing.' }
+
+& $python (Join-Path $root 'scripts/collect_dependency_licenses.py') (Join-Path $root 'third-party-licenses')
+if ($LASTEXITCODE -ne 0) { throw 'Dependency license collection failed.' }
 
 & $IsccPath (Join-Path $PSScriptRoot 'FDGCast.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }

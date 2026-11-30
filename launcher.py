@@ -76,6 +76,35 @@ def claim_desktop_instance():
 
 
 def launch():
+    if '--pc-self-check' in sys.argv:
+        # Exercise the frozen native extension and Windows DLL bindings, without settings changes.
+        from forgecast.pc_health import PCMonitor
+        from forgecast.windows_tuning import WindowsTuning
+        monitor = PCMonitor()
+        try:
+            monitor.sample()
+            time.sleep(0.05)
+            sample = monitor.sample()
+            assert sample['available'] and sample['cpu_percent'] is not None
+            assert sample['memory_total_gb'] > 0
+            windows = WindowsTuning()
+            assert windows.read('power') in windows.schemes()
+            assert windows.read('window_animation') in (0,1)
+            assert windows.read('client_animation') in (0,1)
+        except Exception:
+            raise SystemExit(1)
+        finally:
+            monitor.close()
+        return
+    if '--extras-self-check' in sys.argv:
+        from TikTokLive import TikTokLiveClient
+        from TikTokLive.events import CommentEvent, FollowEvent, GiftEvent, LikeEvent, ShareEvent, SubNotifyEvent
+        from forgecast.tiktok_events import TikTokEvents
+        from TikTokLive.proto.custom_proto import ExtendedUser
+        from TikTokLiveProto.v3.webcast.shared.message import CommonMessageData
+        event=CommentEvent(common=CommonMessageData(msg_id=123),content='dependency check',user=ExtendedUser(nickname='Test',display_id='test'))
+        assert event.comment=='dependency check' and event.common.msg_id==123
+        raise SystemExit(0)
     if '--stream-self-check' in sys.argv:
         # CI runs this inside the frozen EXE, without credentials or networking.
         from forgecast.youtube_stream import proto, response_dict, quota_retry_seconds

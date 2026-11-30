@@ -19,6 +19,32 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         self.temp.cleanup()
 
+    async def test_optimizer_requires_auth_and_demo_cannot_open_windows_settings(self):
+        with patch.object(self.state.optimizer,'start') as start, patch('forgecast.server.open_settings') as settings:
+            for op in ({'op':'stream_optimizer','enabled':True},{'op':'windows_settings','page':'captures'}):
+                response=await self.client.post('/api/action',headers={'Host':'127.0.0.1:17654'},json=op)
+                self.assertEqual(response.status,401)
+                response=await self.client.post('/api/action',headers=self.headers,json=op)
+                self.assertEqual(response.status,400)
+            start.assert_not_called();settings.assert_not_called()
+
+    async def test_optimizer_forwards_only_valid_choices_and_saves_after_success(self):
+        self.state.demo=False
+        selected=dict(priority=False,animations=True,power=False,game_mode=False)
+        with patch.object(self.state.optimizer,'start') as start:
+            response=await self.client.post('/api/action',headers=self.headers,json={'op':'stream_optimizer','enabled':True,'options':selected})
+            self.assertEqual(response.status,200)
+            start.assert_called_once_with(None,selected)
+            self.assertEqual(self.state.config['optimizer_options'],selected)
+        with patch.object(self.state.optimizer,'start') as start:
+            response=await self.client.post('/api/action',headers=self.headers,json={'op':'stream_optimizer','enabled':True,'options':{'power':'yes'}})
+            self.assertEqual(response.status,400);start.assert_not_called()
+        with patch.object(self.state.optimizer,'start',side_effect=ValueError('Windows denied the change')):
+            response=await self.client.post('/api/action',headers=self.headers,json={'op':'stream_optimizer','enabled':True,'options':dict(selected,power=True)})
+            self.assertEqual(response.status,400)
+            self.assertEqual(self.state.config['optimizer_options'],selected)
+        self.state.demo=True
+
     async def test_pairing_code_retained_only_in_authenticated_form_endpoint(self):
         self.state.vault.set('hub_token', 'SAVED-PAIR-CODE')
         response = await self.client.get('/api/pairing', headers=self.headers)
@@ -66,6 +92,28 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(body['checks'])
         self.assertEqual(len(self.state.commands),0)
         self.state.demo=True
+
+    async def test_all_chat_platforms_visible_before_account_discovery(self):
+        from forgecast.server import preflight
+        platforms={'twitch','youtube','kick','facebook','instagram','rumble','tiktok'}
+        self.assertEqual(set(self.state.statuses),platforms)
+        response=await self.client.get('/api/state',headers=self.headers)
+        self.assertEqual(set((await response.json())['statuses']),platforms)
+        checks={r['label']:r for r in preflight(self.state)}
+        for p in platforms:
+            self.assertEqual(checks[p.title()+' chat']['help_tab'],'setup')
+        self.assertIn('private API URL',checks['Rumble chat']['result'])
+        self.assertIn('experimental',checks['Tiktok chat']['result'])
+
+    async def test_native_capability_is_refreshed_and_old_module_clears_it(self):
+        headers={**self.headers,'Authorization':'Bearer '+self.state.native_key}
+        for value,expected in [(['portrait_v1'],{'portrait_v1'}),([],set()),(['unknown'],set()),('portrait_v1',set())]:
+            response=await self.client.post('/native/poll',headers=headers,json={'features':value,'outputs':[]})
+            self.assertEqual(response.status,200)
+            self.assertEqual(self.state.native_features,expected)
+        self.state.native_features={'portrait_v1'}
+        response=await self.client.post('/native/poll',headers=headers,json={'outputs':[]})
+        self.assertEqual(response.status,200);self.assertEqual(self.state.native_features,set())
 
     async def test_doctor_notification_setting_validates_boolean(self):
         self.state.demo=False
@@ -339,7 +387,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         r=await self.client.post('/api/action',headers=self.headers,json={'op':'save_destination','platform':'kick','key':'SECRET'})
         self.assertEqual(r.status,400)
         self.assertIn('Advanced settings',await r.text())
-        r=await self.client.post('/api/action',headers=self.headers,json={'op':'save_destination','platform':'kick','server':'rtmps://example.com/app','key':'SECRET'})
+        r=await self.client.post('/api/action',headers=self.headers,json={'op':'save_destination','id':self.state.config['destinations'][-1]['id'],'platform':'kick','server':'rtmps://example.com/app','key':'SECRET'})
         self.assertEqual(r.status,200)
 
     async def test_custom_still_requires_server_and_replacement_keeps_key(self):
@@ -439,3 +487,4 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.state.obs.connect.assert_awaited_once_with(4455,'KEEP-OBS-SECRET')
         self.assertEqual(self.state.vault.get('obs_password'),'KEEP-OBS-SECRET')
         self.state.demo=True
+
