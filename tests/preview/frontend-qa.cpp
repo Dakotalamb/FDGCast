@@ -36,6 +36,7 @@ static void verifyPixel(QWidget *preview,const QString &stage)
     auto shot=screen->grabWindow(0);
     require(!shot.isNull(),"Windows desktop capture unavailable");
     shot.save(outputPath+"-"+stage+".png");
+    require(screen->geometry().contains(point),"Preview pixel fell outside the test desktop");
     auto sample=screen->grabWindow(0,point.x(),point.y(),1,1).toImage();
     require(!sample.isNull(),"Preview pixel capture unavailable");
     auto color=sample.pixelColor(0,0);
@@ -48,7 +49,13 @@ static void verify()
     QPointer<ClassicPreviewDock> host;
     try {
         auto *window=static_cast<QMainWindow *>(obs_frontend_get_main_window());
-        window->showNormal();window->resize(1120,820);window->move(20,20);window->raise();window->activateWindow();
+        window->showNormal();
+        // Keep every sampled viewport on the runner's small virtual screen.
+        // Otherwise docking beside the standard panels can push its center
+        // outside the desktop and a screen grab falsely returns black.
+        for(auto *dock:window->findChildren<QDockWidget *>())dock->hide();
+        auto area=window->screen()->availableGeometry().adjusted(20,20,-20,-20);
+        window->setGeometry(area);window->raise();window->activateWindow();
         auto *original=window->centralWidget();auto *preview=original->findChild<QWidget *>("preview");
         require(preview,"Original preview missing");
         obs_video_info video{};require(obs_get_video_info(&video),"Missing main video");
