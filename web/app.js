@@ -269,7 +269,7 @@ function render(s) {
  renderUpdates(s.updates);
  $('mode').textContent=s.demo?'DEMO · NO LIVE ACTIONS':s.version||s.updates?.installed||'FDGCast';
  $('connection').textContent=(s.obs_connected?'OBS connected':'OBS disconnected')+' · '+(s.native_connected?'Docks connected':'Docks offline');
- $('obsPairStatus').textContent=s.obs_connected?'Connected · port '+s.obs_port:'Disconnected';
+ $('obsPairStatus').textContent=s.obs_connected?'Connected · port '+s.obs_port:(s.obs_connection_error||'Disconnected');
  $('obsPairStatus').className=s.obs_connected?'connection-connected':'muted';
  $('obsConnectButton').textContent=s.obs_connected?'Reconnect OBS':'Connect OBS';
  $('scene').textContent=s.scene;

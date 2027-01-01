@@ -63,6 +63,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include "chat-scroll-follow.hpp"
+#include "classic-preview.hpp"
 #include "portrait-layout.hpp"
 #include "vertical-render.hpp"
 #include <map>
@@ -1777,6 +1778,43 @@ static void arrangeFDGCastDocks()
     });
     retry->start();
 }
+static QPointer<ClassicPreviewHost> classicPreview;
+static QPointer<QAction> classicPreviewAction;
+static void setClassicPreview(bool enabled)
+{
+    auto *main = static_cast<QMainWindow *>(obs_frontend_get_main_window());
+    if (!main) return;
+    QSettings preferences("Forged Destiny Gaming", "ForgeCast");
+    if (!enabled) {
+        if (classicPreview) {
+            classicPreview->restore();
+            if (classicPreview->attached()) return;
+            obs_frontend_remove_dock("fdgcast-classic-preview");
+            if (classicPreview) delete classicPreview.data();
+            classicPreview.clear();
+        }
+        preferences.setValue("classic-preview-enabled", false);
+        return;
+    }
+    if (classicPreview) { showDocked(classicPreview.data()); return; }
+    auto *host = new ClassicPreviewHost(main);
+    if (!host->attach()) {
+        delete host;
+        if (classicPreviewAction) classicPreviewAction->setChecked(false);
+        blog(LOG_WARNING, "[FDGCast] Classic Preview: unsupported OBS editor layout; left in place.");
+        QMessageBox::warning(main, "FDGCast Classic Preview", "This OBS version has an unfamiliar preview layout. FDGCast left it in place.");
+        return;
+    }
+    classicPreview = host;
+    if (!obs_frontend_add_dock_by_id("fdgcast-classic-preview", "FDGCast Classic Preview", host)) {
+        host->restore(); delete host;
+        if (classicPreviewAction) classicPreviewAction->setChecked(false);
+        return;
+    }
+    showDocked(host);
+    preferences.setValue("classic-preview-enabled", true);
+}
+
 static void frontendEvent(enum obs_frontend_event event, void *)
 {
     if(dock)dock->recordingEvent(event);
@@ -1785,6 +1823,12 @@ static void frontendEvent(enum obs_frontend_event event, void *)
     if(event==OBS_FRONTEND_EVENT_FINISHED_LOADING || event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED ||
        event==OBS_FRONTEND_EVENT_PROFILE_CHANGED || event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_RENAMED || event==OBS_FRONTEND_EVENT_STREAMING_STOPPED)
         QTimer::singleShot(0, qApp, []{restoreVerticalCanvas();});
+    if (event == OBS_FRONTEND_EVENT_EXIT && classicPreview) {
+        classicPreview->restore();
+        obs_frontend_remove_dock("fdgcast-classic-preview");
+        if (classicPreview) delete classicPreview.data();
+        classicPreview.clear();
+    }
     if (event == OBS_FRONTEND_EVENT_STREAMING_STOPPING && dock)
         dock->stopAll();
     if(event==OBS_FRONTEND_EVENT_EXIT){verticalCanvasClosing=true;verticalCanvas.reset();}
@@ -1878,6 +1922,13 @@ void obs_module_post_load(void)
             result=="vertical_canvas_ready"?"Canvas ready. In OBS Settings → Stream enable Enhanced Broadcasting and select FDGCast Vertical Studio under Additional Canvas. Start Streaming sends both formats. No second Twitch destination/key is needed.":
             "Stop streaming, recording and other video outputs, then try again. The main stream was not changed.");
     },nullptr);
+    classicPreviewAction = static_cast<QAction *>(obs_frontend_add_tools_menu_qaction("FDGCast: Classic Preview Dock"));
+    if (classicPreviewAction) {
+        classicPreviewAction->setCheckable(true);
+        classicPreviewAction->setChecked(settings.value("classic-preview-enabled", false).toBool());
+        QObject::connect(classicPreviewAction.data(), &QAction::triggered, [](bool enabled) { setClassicPreview(enabled); });
+    }
+    if (settings.value("classic-preview-enabled", false).toBool()) setClassicPreview(true);
     obs_frontend_add_event_callback(frontendEvent, nullptr);
 }
 
