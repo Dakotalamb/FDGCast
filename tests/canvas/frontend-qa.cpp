@@ -40,9 +40,11 @@ static void verifyCanvas()
         auto *dock=qobject_cast<QDockWidget *>(host->parentWidget());
         require(dock,"Missing preview dock host");
         dock->show();dock->setFloating(true);dock->resize(720,480);
+        QCoreApplication::processEvents();
         require(host->findChild<QWidget *>("preview")==preview,"Interactive preview replaced");
         obs_frontend_set_preview_program_mode(true);
         require(obs_frontend_preview_program_mode_active(),"Studio Mode did not enable");
+        QCoreApplication::processEvents();
         obs_frontend_set_preview_program_mode(false);
         dock->setFloating(false);
         host->restore();require(window->centralWidget()==original,"Editor ownership not restored");
