@@ -1143,12 +1143,15 @@ public:
             const auto latest=updateInfo.value("latest").toObject();
             QMessageBox box(this);box.setWindowTitle("FDGCast update");
             box.setTextFormat(Qt::PlainText);
-            box.setText("Installed: "+updateInfo.value("installed").toString()+"\nLatest: "+latest.value("version").toString()+"\n\nClose OBS and Companion before installing.");
+            box.setText("Installed: "+updateInfo.value("installed").toString()+"\nLatest: "+latest.value("version").toString()+
+                        "\nRequires OBS "+updateInfo.value("min_obs_version").toString()+" or newer.\n\n"+
+                        updateInfo.value("status").toString()+"\nClose OBS and Companion before installing.");
             box.setDetailedText(latest.value("notes").toString());
-            auto *download=box.addButton("Download installer",QMessageBox::AcceptRole);
+            QPushButton *download=nullptr;
+            if (updateInfo.value("can_download").toBool()) download=box.addButton("Download installer",QMessageBox::AcceptRole);
             auto *later=box.addButton("Later",QMessageBox::RejectRole);
             box.addButton(QMessageBox::Close);box.exec();
-            if (box.clickedButton()==download) QDesktopServices::openUrl(QUrl(latest.value("download_url").toString()));
+            if (download && box.clickedButton()==download) QDesktopServices::openUrl(QUrl(latest.value("download_url").toString()));
             else if (box.clickedButton()==later) sendAction(QJsonObject{{"action","update_later"}});
         });
         auto *preflight=new QPushButton("Run pre-stream checks",this);layout->addWidget(preflight);

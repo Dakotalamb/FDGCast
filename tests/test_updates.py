@@ -72,3 +72,63 @@ class UpdateTests(unittest.IsolatedAsyncioTestCase):
         self.s.config['hub_url']='https://different.example'
         self.assertFalse(self.s.updates.public()['available'])
 
+
+    async def compatibility_feed(self, version, connected=True, minimum='32.2.2'):
+        self.s.obs=SimpleNamespace(connected=connected,obs_version=version)
+        feed={'schema_version':1,'version':'99.0.0','platform':'windows-x64',
+              'download_url':'/downloads/setup.exe','min_obs_version':minimum,
+              'tested_obs_versions':['32.2.2','33.0.0']}
+        self.s.session=Session(json.dumps(feed).encode())
+        return await self.s.updates.check()
+
+    async def test_obs_31_32_0_and_below_sdk_patch_are_blocked(self):
+        for version in ('31.1.2','32.0.0','32.2.1','32.2.2-rc1'):
+            result=await self.compatibility_feed(version)
+            self.assertTrue(result['available'])
+            self.assertFalse(result['can_download'])
+            self.assertEqual(result['compatibility'],'obs_too_old')
+            self.assertIn('Update OBS first',result['status'])
+
+    async def test_minimum_and_newer_obs_allow_download(self):
+        for version in ('32.2.2','32.2.10','33.0.0','33.1.0','32.2.2+build1'):
+            result=await self.compatibility_feed(version)
+            self.assertTrue(result['can_download'])
+            self.assertEqual(result['latest']['min_obs_version'],'32.2.2')
+            self.assertEqual(result['latest']['tested_obs_versions'],['32.2.2','33.0.0'])
+
+    async def test_unknown_or_disconnected_obs_is_not_treated_as_compatible(self):
+        for version, connected in (('',True),('unknown',True),('33.0.0',False)):
+            result=await self.compatibility_feed(version,connected)
+            self.assertFalse(result['can_download'])
+            self.assertEqual(result['compatibility'],'obs_unknown')
+            self.assertIn('Connect OBS',result['status'])
+
+    async def test_compatibility_reacts_to_disconnect_and_new_connection(self):
+        result=await self.compatibility_feed('33.0.0')
+        self.assertTrue(result['can_download'])
+        self.s.obs.connected=False
+        self.assertFalse(self.s.updates.public()['can_download'])
+        self.s.obs=SimpleNamespace(connected=True,obs_version='31.0.0')
+        self.assertFalse(self.s.updates.public()['can_download'])
+        self.s.obs.obs_version='33.0.0'
+        self.assertTrue(self.s.updates.public()['can_download'])
+
+    async def test_newer_release_can_raise_its_minimum_obs_requirement(self):
+        result=await self.compatibility_feed('32.2.2',minimum='33.0.0')
+        self.assertFalse(result['can_download'])
+        self.assertIn('33.0.0',result['status'])
+
+    async def test_missing_compatibility_metadata_defaults_to_package_minimum(self):
+        self.s.obs=SimpleNamespace(connected=True,obs_version='32.0.0')
+        self.s.session=Session(json.dumps({'schema_version':1,'version':'99.0.0','platform':'windows-x64','download_url':'/downloads/setup.exe'}).encode())
+        result=await self.s.updates.check()
+        self.assertFalse(result['can_download'])
+        self.assertEqual(result['min_obs_version'],'32.2.2')
+
+    async def test_invalid_or_lowered_minimum_fails_closed(self):
+        for minimum in ('32','32.0.0','garbage',None,True):
+            self.s.updates.latest=None
+            result=await self.compatibility_feed('33.0.0',minimum=minimum)
+            self.assertFalse(result['available'])
+            self.assertFalse(result['can_download'])
+            self.assertIn('unavailable',result['status'])

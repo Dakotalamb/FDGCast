@@ -1084,6 +1084,14 @@ async def poll(s):
                     if not s.doctor_notice_queue.full(): s.doctor_notice_queue.put_nowait(notice)
                 scene = await s.obs.request('GetCurrentProgramScene')
                 s.scene = scene['currentProgramSceneName']
+                if not getattr(s.obs, 'obs_version', ''):
+                    # Query once per connection. Failure to identify OBS must
+                    # not interrupt measurements or grant update compatibility.
+                    try:
+                        version = await s.obs.request('GetVersion')
+                        s.obs.obs_version = version.get('obsVersion', '')
+                    except Exception:
+                        pass
             else:
                 s.current_issues = []
                 s.history.frames_unavailable()

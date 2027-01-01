@@ -336,14 +336,15 @@ function render(s) {
 function renderUpdates(u){
  if(!u)return;
  $('updateBanner').hidden=!u.show_notice;
- $('updateNotice').textContent='FDGCast '+(u.latest?.version||'')+' is available';
- $('updateVersions').textContent='Installed: '+u.installed+(u.latest?' · Latest: '+u.latest.version:'');
+ $('updateNotice').textContent='FDGCast '+(u.latest?.version||'')+' is available'+(u.can_download===false?' · '+u.status:'');
+ $('updateVersions').textContent='Installed: '+u.installed+(u.latest?' · Latest: '+u.latest.version:'')+(u.latest?.min_obs_version?' · Requires OBS '+u.latest.min_obs_version+'+':'');
  $('updateStatus').textContent=u.status;
  $('updateNotes').textContent=u.latest?.notes||'No release notes available yet.';
  const download=$('updateDownload');
- const secondary=$('updateDownloadSecondary');secondary.hidden=!u.available;
- if(u.available)secondary.href=u.latest.download_url;else secondary.removeAttribute('href');
- if(u.available)download.href=u.latest.download_url;else download.removeAttribute('href');
+ const allowed=Boolean(u.available&&u.can_download);
+ const secondary=$('updateDownloadSecondary');secondary.hidden=!allowed;download.hidden=!allowed;
+ if(allowed)secondary.href=u.latest.download_url;else secondary.removeAttribute('href');
+ if(allowed)download.href=u.latest.download_url;else download.removeAttribute('href');
 }
 $('updateCheck').onclick=()=>run(()=>action('update_check'),$('updateCheck'));
 $('updateLater').onclick=()=>run(()=>action('update_later'),$('updateLater'));

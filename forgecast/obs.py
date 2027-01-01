@@ -21,6 +21,7 @@ class ObsClient:
         self.pending = {}
         self.connected = False
         self.last_error = ''
+        self.obs_version = ''
         self.close_code = None
         self.connect_lock = asyncio.Lock()
         self.request_timeout = request_timeout
@@ -54,6 +55,7 @@ class ObsClient:
             raise
         self.connected = True
         self.last_error = ''
+        self.obs_version = ''
         self.close_code = None
         self.request_timeouts = 0
         self.reader = asyncio.create_task(self.read(self.ws))
@@ -127,3 +129,4 @@ class ObsClient:
             self.reader.cancel()
             await asyncio.gather(self.reader, return_exceptions=True)
         self.connected = False
+        self.obs_version = ''

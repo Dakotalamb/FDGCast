@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
-  "version": "1.0.5",
+  "version": "1.0.11",
   "platform": "windows-x64",
-  "notes": "Whole-PC CPU, GPU and memory monitoring; clearer Stream Doctor; selectable temporary Windows optimization profile; branded installer. Close OBS and Companion before installing.",
-  "download_url": "https://github.com/Dakotalamb/ForgeCast/releases/download/v1.0.5/FDGCast-1.0.5-win-x64-setup.exe",
-  "changes_url": "https://github.com/Dakotalamb/ForgeCast/releases/tag/v1.0.5"
+  "min_obs_version": "32.2.2",
+  "tested_obs_versions": [
+    "32.2.2",
+    "33.0.0"
+  ],
+  "notes": "Requires OBS Studio 32.2.2 or newer on Windows x64. Classic Preview Dock, corrected preview rendering, resizable Control dock, improved WebSocket recovery and OBS compatibility checks for updates. Close OBS and Companion before installing.",
+  "download_url": "/fdgcast/releases/1.0.11/FDGCast-1.0.11-win-x64-setup.exe",
+  "changes_url": "/fdgcast#release-1-0-11"
 }
