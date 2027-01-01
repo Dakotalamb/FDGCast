@@ -28,3 +28,7 @@ set_target_properties(fdgcast-canvas-qa PROPERTIES CXX_STANDARD 17 CXX_STANDARD_
 add_library(fdgcast-preview-qa MODULE src/preview-qa.cpp)
 target_link_libraries(fdgcast-preview-qa PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Core Qt6::Gui Qt6::Widgets)
 set_target_properties(fdgcast-preview-qa PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES PREFIX "")
+
+add_library(fdgcast-controls-qa MODULE src/controls-qa.cpp)
+target_link_libraries(fdgcast-controls-qa PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Core Qt6::Gui Qt6::Widgets)
+set_target_properties(fdgcast-controls-qa PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES PREFIX "")

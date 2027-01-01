@@ -1106,7 +1106,16 @@ public:
                       "QPushButton { background: #ff531f; color: #151719; border: 0;"
                       "border-radius: 5px; padding: 10px; font-weight: 700; }"
                       "QPushButton:hover { background: #ff7549; }");
-        auto *layout = new QVBoxLayout(this);
+        auto *outer = new QVBoxLayout(this);
+        outer->setContentsMargins(0, 0, 0, 0);
+        auto *scroll = new QScrollArea(this);
+        scroll->setObjectName("forgecastControlScroll");
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setMinimumSize(0, 0);
+        scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        auto *body = new QWidget(scroll);
+        auto *layout = new QVBoxLayout(body);
         label = new QLabel("FDGCAST · FORGED DESTINY GAMING\nStart the local companion to connect.\n"
                            "Destinations use the OBS picture or a vertical crop/fit.\n"
                            "Start the main stream before added destinations.\n"
@@ -1146,6 +1155,9 @@ public:
         connect(preflight,&QPushButton::clicked,this,[this]{sendAction(QJsonObject{{"action","preflight"}});});
         preflight->setToolTip("Checks connections, audio, destinations, storage and selected Hub event. Never starts your stream.");
         layout->addStretch();
+        scroll->setWidget(body);
+        outer->addWidget(scroll);
+        setMinimumSize(100, 60);
 #ifdef _WIN32
         bridgePath = qEnvironmentVariable("LOCALAPPDATA") + "/ForgeCast/bridge-token";
 #else
