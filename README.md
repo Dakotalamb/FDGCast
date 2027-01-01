@@ -243,7 +243,7 @@ certificate, and even signed new builds may need time to gain reputation.
 ## Native multistream module (developer build)
 
 See `docs/NATIVE_BUILD.md`. Install only into an isolated OBS test copy first.
-Requires OBS 30+ APIs, compatible Qt6, and a matching 64-bit OBS SDK.
+Current Windows builds require OBS Studio 32.2.2 or newer, compatible Qt6, and a matching 64-bit OBS SDK. Native UI checks cover OBS 32.2.2 and 33.0.0.
 
 The main stream must be active with H.264/AAC. Disable Enhanced Broadcasting for
 the test. Same as OBS destinations reuse these encoders. Vertical fill/fit destinations

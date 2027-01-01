@@ -63,6 +63,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include "chat-scroll-follow.hpp"
+#include "classic-preview.hpp"
 #include "portrait-layout.hpp"
 #include "vertical-render.hpp"
 #include <map>
@@ -1105,7 +1106,16 @@ public:
                       "QPushButton { background: #ff531f; color: #151719; border: 0;"
                       "border-radius: 5px; padding: 10px; font-weight: 700; }"
                       "QPushButton:hover { background: #ff7549; }");
-        auto *layout = new QVBoxLayout(this);
+        auto *outer = new QVBoxLayout(this);
+        outer->setContentsMargins(0, 0, 0, 0);
+        auto *scroll = new QScrollArea(this);
+        scroll->setObjectName("forgecastControlScroll");
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setMinimumSize(0, 0);
+        scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        auto *body = new QWidget(scroll);
+        auto *layout = new QVBoxLayout(body);
         label = new QLabel("FDGCAST · FORGED DESTINY GAMING\nStart the local companion to connect.\n"
                            "Destinations use the OBS picture or a vertical crop/fit.\n"
                            "Start the main stream before added destinations.\n"
@@ -1133,18 +1143,24 @@ public:
             const auto latest=updateInfo.value("latest").toObject();
             QMessageBox box(this);box.setWindowTitle("FDGCast update");
             box.setTextFormat(Qt::PlainText);
-            box.setText("Installed: "+updateInfo.value("installed").toString()+"\nLatest: "+latest.value("version").toString()+"\n\nClose OBS and Companion before installing.");
+            box.setText("Installed: "+updateInfo.value("installed").toString()+"\nLatest: "+latest.value("version").toString()+
+                        "\nRequires OBS "+updateInfo.value("min_obs_version").toString()+" or newer.\n\n"+
+                        updateInfo.value("status").toString()+"\nClose OBS and Companion before installing.");
             box.setDetailedText(latest.value("notes").toString());
-            auto *download=box.addButton("Download installer",QMessageBox::AcceptRole);
+            QPushButton *download=nullptr;
+            if (updateInfo.value("can_download").toBool()) download=box.addButton("Download installer",QMessageBox::AcceptRole);
             auto *later=box.addButton("Later",QMessageBox::RejectRole);
             box.addButton(QMessageBox::Close);box.exec();
-            if (box.clickedButton()==download) QDesktopServices::openUrl(QUrl(latest.value("download_url").toString()));
+            if (download && box.clickedButton()==download) QDesktopServices::openUrl(QUrl(latest.value("download_url").toString()));
             else if (box.clickedButton()==later) sendAction(QJsonObject{{"action","update_later"}});
         });
         auto *preflight=new QPushButton("Run pre-stream checks",this);layout->addWidget(preflight);
         connect(preflight,&QPushButton::clicked,this,[this]{sendAction(QJsonObject{{"action","preflight"}});});
         preflight->setToolTip("Checks connections, audio, destinations, storage and selected Hub event. Never starts your stream.");
         layout->addStretch();
+        scroll->setWidget(body);
+        outer->addWidget(scroll);
+        setMinimumSize(100, 60);
 #ifdef _WIN32
         bridgePath = qEnvironmentVariable("LOCALAPPDATA") + "/ForgeCast/bridge-token";
 #else
@@ -1777,6 +1793,46 @@ static void arrangeFDGCastDocks()
     });
     retry->start();
 }
+static QPointer<ClassicPreviewDock> classicPreview;
+static QPointer<QAction> classicPreviewAction;
+static void setClassicPreview(bool enabled)
+{
+    auto *main = static_cast<QMainWindow *>(obs_frontend_get_main_window());
+    if (!main) return;
+    QSettings preferences("Forged Destiny Gaming", "ForgeCast");
+    if (!enabled) {
+        if (classicPreview) {
+            classicPreview->restore();
+            if (classicPreview->attached()) return;
+            obs_frontend_remove_dock("fdgcast-classic-preview");
+            if (classicPreview) delete classicPreview.data();
+            classicPreview.clear();
+        }
+        preferences.setValue("classic-preview-enabled", false);
+        return;
+    }
+    if (classicPreview) { showDocked(classicPreview.data()); return; }
+    auto *host = new ClassicPreviewDock(main, "fdgcast-classic-preview");
+    if (!obs_frontend_add_custom_qdock("fdgcast-classic-preview", host)) {
+        delete host;
+        if (classicPreviewAction) classicPreviewAction->setChecked(false);
+        return;
+    }
+    if (!host->attach()) {
+        obs_frontend_remove_dock("fdgcast-classic-preview");
+        delete host;
+        preferences.setValue("classic-preview-enabled", false);
+        if (classicPreviewAction) classicPreviewAction->setChecked(false);
+        blog(LOG_WARNING, "[FDGCast] Classic Preview: unsupported OBS editor layout; left in place.");
+        QMessageBox::warning(main, "FDGCast Classic Preview", "This OBS version has an unfamiliar preview layout. FDGCast left it in place.");
+        return;
+    }
+    classicPreview = host;
+    if (auto *menu = main->findChild<QMenu *>("menuDocks")) menu->addAction(host->toggleViewAction());
+    showDocked(host);
+    preferences.setValue("classic-preview-enabled", true);
+}
+
 static void frontendEvent(enum obs_frontend_event event, void *)
 {
     if(dock)dock->recordingEvent(event);
@@ -1785,6 +1841,12 @@ static void frontendEvent(enum obs_frontend_event event, void *)
     if(event==OBS_FRONTEND_EVENT_FINISHED_LOADING || event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED ||
        event==OBS_FRONTEND_EVENT_PROFILE_CHANGED || event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_RENAMED || event==OBS_FRONTEND_EVENT_STREAMING_STOPPED)
         QTimer::singleShot(0, qApp, []{restoreVerticalCanvas();});
+    if (event == OBS_FRONTEND_EVENT_EXIT && classicPreview) {
+        classicPreview->restore();
+        obs_frontend_remove_dock("fdgcast-classic-preview");
+        if (classicPreview) delete classicPreview.data();
+        classicPreview.clear();
+    }
     if (event == OBS_FRONTEND_EVENT_STREAMING_STOPPING && dock)
         dock->stopAll();
     if(event==OBS_FRONTEND_EVENT_EXIT){verticalCanvasClosing=true;verticalCanvas.reset();}
@@ -1878,6 +1940,13 @@ void obs_module_post_load(void)
             result=="vertical_canvas_ready"?"Canvas ready. In OBS Settings → Stream enable Enhanced Broadcasting and select FDGCast Vertical Studio under Additional Canvas. Start Streaming sends both formats. No second Twitch destination/key is needed.":
             "Stop streaming, recording and other video outputs, then try again. The main stream was not changed.");
     },nullptr);
+    classicPreviewAction = static_cast<QAction *>(obs_frontend_add_tools_menu_qaction("FDGCast: Classic Preview Dock"));
+    if (classicPreviewAction) {
+        classicPreviewAction->setCheckable(true);
+        classicPreviewAction->setChecked(settings.value("classic-preview-enabled", false).toBool());
+        QObject::connect(classicPreviewAction.data(), &QAction::triggered, [](bool enabled) { setClassicPreview(enabled); });
+    }
+    if (settings.value("classic-preview-enabled", false).toBool()) setClassicPreview(true);
     obs_frontend_add_event_callback(frontendEvent, nullptr);
 }
 

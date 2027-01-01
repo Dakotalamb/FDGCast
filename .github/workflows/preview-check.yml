@@ -1,0 +1,75 @@
+name: Check preview rendering
+on:
+  push:
+    branches: [fix/preview-rendering]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        obs: ['32.2.2', '33.0.0']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: obsproject/obs-plugintemplate
+          ref: master
+          path: .obs-template
+      - name: Configure test module
+        shell: pwsh
+        run: |
+          Copy-Item native/classic-preview.hpp .obs-template/src/classic-preview.hpp
+          Copy-Item tests/preview/frontend-qa.cpp .obs-template/src/plugin-main.cpp
+          Copy-Item native/CMakeLists.txt .obs-template/CMakeLists-unused.txt
+          @'
+          cmake_minimum_required(VERSION 3.28...3.30)
+          include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCOPE)
+          project(${_name} VERSION ${_version} LANGUAGES C CXX)
+          include(compilerconfig)
+          include(defaults)
+          include(helpers)
+          add_library(${CMAKE_PROJECT_NAME} MODULE src/plugin-main.cpp)
+          find_package(libobs REQUIRED)
+          find_package(obs-frontend-api REQUIRED)
+          find_package(Qt6 REQUIRED COMPONENTS Widgets)
+          target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Widgets)
+          set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES CXX_STANDARD 17)
+          set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+          '@ | Set-Content .obs-template/CMakeLists.txt
+          $spec=Get-Content .obs-template/buildspec.json -Raw | ConvertFrom-Json
+          $spec.name='fdgcast-canvas-qa';$spec.displayName='FDGCast Preview QA';$spec.version='1.0.9'
+          $spec.dependencies.'obs-studio'.version='32.2.2'
+          $archive=Join-Path $env:RUNNER_TEMP obs-source.zip
+          Invoke-WebRequest https://github.com/obsproject/obs-studio/archive/refs/tags/32.2.2.zip -OutFile $archive
+          $spec.dependencies.'obs-studio'.hashes.'windows-x64'=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $spec | ConvertTo-Json -Depth 15 | Set-Content .obs-template/buildspec.json
+          Push-Location .obs-template
+          cmake --preset windows-ci-x64
+          if($LASTEXITCODE -ne 0){throw 'Configure failed'}
+          cmake --build --preset windows-ci-x64 --config Release --parallel
+          if($LASTEXITCODE -ne 0){throw 'Build failed'}
+          Pop-Location
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run actual preview pixel checks
+        shell: pwsh
+        run: |
+          $runtime=Join-Path $env:RUNNER_TEMP obs-runtime
+          $archive=Join-Path $env:RUNNER_TEMP obs-runtime.zip
+          Invoke-WebRequest 'https://github.com/obsproject/obs-studio/releases/download/${{ matrix.obs }}/OBS-Studio-${{ matrix.obs }}-Windows-x64.zip' -OutFile $archive
+          Expand-Archive $archive $runtime
+          $module=Get-ChildItem .obs-template/build_x64 -Recurse -Filter fdgcast-canvas-qa.dll | Select-Object -First 1
+          python tests/preview/run.py --runtime $runtime --module $module.FullName --out qa-preview
+          if($LASTEXITCODE -ne 0){throw 'Preview pixel regression failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-pixels-${{ matrix.obs }}
+          path: qa-preview/
+          if-no-files-found: ignore

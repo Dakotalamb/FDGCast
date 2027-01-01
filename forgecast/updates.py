@@ -7,6 +7,17 @@ from urllib.parse import urljoin, urlparse
 from . import __version__
 
 
+MIN_OBS_VERSION = '32.2.2'
+
+
+def obs_version_key(value):
+    match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:([-+])([0-9A-Za-z.-]+))?', str(value))
+    if not match:
+        raise ValueError('Invalid OBS version.')
+    major, minor, patch, suffix, _ = match.groups()
+    return (int(major), int(minor), int(patch), 0 if suffix == '-' else 1)
+
+
 def version_key(value):
     match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-(preview|beta|rc)(?:\.(\d+))?)?', str(value))
     if not match:
@@ -42,8 +53,22 @@ class Updates:
         latest = self.latest if self.source == hub else None
         available = bool(latest and version_key(latest['version']) > version_key(__version__))
         dismissed = (latest or {}).get('version') == self.state.config.get('update_later_version')
+        minimum = (latest or {}).get('min_obs_version', MIN_OBS_VERSION)
+        obs = getattr(self.state, 'obs', None)
+        detected = getattr(obs, 'obs_version', '') if obs and obs.connected else ''
+        compatibility, message = 'obs_unknown', 'Connect OBS to verify compatibility before downloading this update.'
+        try:
+            if obs_version_key(detected) >= obs_version_key(minimum):
+                compatibility, message = 'compatible', ''
+            else:
+                compatibility, message = 'obs_too_old', 'This update requires OBS '+minimum+' or newer. Update OBS first (detected '+detected+').'
+        except (ValueError, TypeError):
+            detected = ''
+        status = message if latest and message else self.status
         return dict(installed=__version__, latest=latest, available=available,
-                    show_notice=available and not dismissed, status=self.status,
+                    can_download=available and compatibility == 'compatible',
+                    min_obs_version=minimum, obs_version=detected, compatibility=compatibility,
+                    show_notice=available and not dismissed, status=status,
                     checked_at=self.checked_at, streaming=bool(self.state.stats.get('stream_active')))
 
     async def check(self):
@@ -76,7 +101,19 @@ class Updates:
                 if data.get('platform') != 'windows-x64': raise ValueError('Release is not for Windows 64-bit.')
                 notes = data.get('notes', '')
                 if not isinstance(notes, str) or len(notes)>16000: raise ValueError('Invalid release notes.')
+                minimum = data.get('min_obs_version', MIN_OBS_VERSION)
+                if not isinstance(minimum, str) or not re.fullmatch(r'\d+\.\d+\.\d+', minimum):
+                    raise ValueError('Invalid minimum OBS version.')
+                if obs_version_key(minimum) < obs_version_key(MIN_OBS_VERSION):
+                    raise ValueError('Release minimum is below this package compatibility floor.')
+                tested = data.get('tested_obs_versions', [])
+                if not isinstance(tested, list) or len(tested)>16:
+                    raise ValueError('Invalid tested OBS versions.')
+                for tested_version in tested:
+                    if not isinstance(tested_version, str): raise ValueError('Invalid tested OBS version.')
+                    obs_version_key(tested_version)
                 self.latest = dict(version=data['version'], notes=notes,
+                    min_obs_version=minimum, tested_obs_versions=tested,
                     download_url=release_link(data.get('download_url'), hub),
                     changes_url=release_link(data.get('changes_url'), hub) if data.get('changes_url') else '')
                 self.last_check_ok = True

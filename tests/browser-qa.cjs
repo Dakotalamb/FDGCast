@@ -105,12 +105,13 @@ async function main(){
   assert.equal(await page.locator('#obsForm input[name=password]').getAttribute('type'),'password');
   await page.screenshot({path:path.join(output,'connections-demo.png'),fullPage:true});
   let activityReady=false;
+  let updateCompatibility='compatible';
   await page.route('**/api/state',async route=>{
     const response=await route.fetch(),data=await response.json();
     data.activity_connection={level:activityReady?'ready':'attention',message:activityReady?'Activity connection ready: Twitch.':'Activity connection needs attention: Twitch.',detail:'Saved events do not confirm live delivery.',platforms:[{label:'Twitch',message:activityReady?'Follows: ready':'Disconnected; waiting for Twitch reconnect.'}]};
     data.destinations=[{id:'qa-youtube-vertical',name:'YouTube Vertical',platform:'youtube',picture:'vertical_studio',enabled:true}];
     data.combined_events=[{id:'tiktok-test',platform:'tiktok',kind:'tiktok_gift',text:'Viewer · Sent 3 × Rose <test>',source:'TIKTOK · creator',time:1700000000,simulated:true}];
-    data.updates={installed:'0.7.0-preview',latest:{version:'0.8.0-preview',notes:'Updated streaming tools.',download_url:'https://hub.example/downloads/setup.exe'},available:true,show_notice:true,status:'Update available.'};
+    data.updates={installed:'0.7.0-preview',latest:{version:'0.8.0-preview',min_obs_version:'32.2.2',notes:'Updated streaming tools.',download_url:'https://hub.example/downloads/setup.exe'},available:true,can_download:updateCompatibility==='compatible',min_obs_version:'32.2.2',show_notice:true,status:updateCompatibility==='compatible'?'Update available.':updateCompatibility==='old'?'This update requires OBS 32.2.2 or newer. Update OBS first.':'Connect OBS to verify compatibility before downloading this update.'};
     await route.fulfill({response,json:data});
   });
   await page.waitForSelector('#updateBanner:not([hidden])');
@@ -134,6 +135,17 @@ async function main(){
   assert.match(await page.locator('#updateVersions').textContent(),/Installed: 0.7.0-preview/);
   assert.equal(await page.locator('#updateDownload').getAttribute('href'),'https://hub.example/downloads/setup.exe');
   await page.screenshot({path:path.join(output,'updates-demo.png'),fullPage:true});
+  updateCompatibility='old';await page.evaluate(()=>refresh());
+  assert.equal(await page.locator('#updateDownload').isVisible(),false);
+  assert.equal(await page.locator('#updateDownload').getAttribute('href'),null);
+  assert.equal(await page.locator('#updateDownloadSecondary').getAttribute('href'),null);
+  assert.match(await page.locator('#updateStatus').textContent(),/Update OBS first/);
+  updateCompatibility='unknown';await page.evaluate(()=>refresh());
+  assert.equal(await page.locator('#updateDownload').getAttribute('href'),null);
+  assert.match(await page.locator('#updateStatus').textContent(),/Connect OBS/);
+  updateCompatibility='compatible';await page.evaluate(()=>refresh());
+  assert.equal(await page.locator('#updateDownload').getAttribute('href'),'https://hub.example/downloads/setup.exe');
+
   await page.locator('[data-tab="live"]').click();
   page.on('dialog',dialog=>dialog.accept());
   await page.locator('[data-command="StartStream"]').click();

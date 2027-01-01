@@ -16,6 +16,8 @@
 #include <QWidget>
 #include <memory>
 #include <stdexcept>
+#include "classic-preview.hpp"
+#include <QDockWidget>
 #include "vertical-render.hpp"
 #include "portrait-video.hpp"
 #include "vertical-canvas-frontend.hpp"
@@ -26,6 +28,29 @@ static void verifyCanvas()
 {
     QJsonObject report;const int stage=qEnvironmentVariableIntValue("FDGCAST_CANVAS_QA_STAGE");report["stage"]=stage;
     try {
+        // Exercise the actual OBS editor, including Studio Mode creating its
+        // program widgets while hosted inside our dock, then restore ownership.
+        auto *window=static_cast<QMainWindow *>(obs_frontend_get_main_window());
+        auto *original=window->centralWidget();
+        auto *preview=original->findChild<QWidget *>("preview");
+        require(preview,"Original interactive preview missing");
+        auto *host=new ClassicPreviewDock(window,"fdgcast-preview-qa");
+        require(obs_frontend_add_custom_qdock("fdgcast-preview-qa",host),"Preview dock registration failed");
+        require(host->attach(),"Classic Preview attach failed");
+        auto *dock=host;
+        dock->show();dock->setFloating(true);dock->resize(720,480);
+        QCoreApplication::processEvents();
+        require(host->findChild<QWidget *>("preview")==preview,"Interactive preview replaced");
+        obs_frontend_set_preview_program_mode(true);
+        require(obs_frontend_preview_program_mode_active(),"Studio Mode did not enable");
+        QCoreApplication::processEvents();
+        obs_frontend_set_preview_program_mode(false);
+        dock->setFloating(false);
+        host->restore();require(window->centralWidget()==original,"Editor ownership not restored");
+        require(original->findChild<QWidget *>("preview")==preview,"Preview lost after restore");
+        obs_frontend_remove_dock("fdgcast-preview-qa");
+        delete host;
+        report["classic_preview_restored"]=true;
         verticalCanvasLoading=false;
         obs_video_info before{},after{};require(obs_get_video_info(&before),"Main video not initialized");
         QSettings settings("Forged Destiny Gaming","ForgeCast");

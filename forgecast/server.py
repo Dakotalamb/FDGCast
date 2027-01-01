@@ -233,7 +233,7 @@ class State:
                         'Output names are user-provided; review before sharing.'])
 
     def public(self):
-        return dict(overlay_access=overlay_access(self), overlay_designs=designs(self), audio_test=self.audio_test.public(), demo=self.demo, updates=self.updates.public(), stats_connected=self.demo or time.time()-self.stats_seen<8, obs_connected=bool(self.obs and self.obs.connected),
+        return dict(overlay_access=overlay_access(self), overlay_designs=designs(self), audio_test=self.audio_test.public(), demo=self.demo, updates=self.updates.public(), stats_connected=self.demo or time.time()-self.stats_seen<8, obs_connected=bool(self.obs and self.obs.connected), obs_connection_error=getattr(self.obs, 'last_error', ''),
                     native_connected=time.time()-self.native_seen < 5,
                     vertical_canvas={**self.native_canvas, 'available':'vertical_canvas_v1' in self.native_features} if time.time()-self.native_seen < 5 else {},
                     main_output=self.main_output if time.time()-self.native_seen < 5 else None,
@@ -1084,6 +1084,14 @@ async def poll(s):
                     if not s.doctor_notice_queue.full(): s.doctor_notice_queue.put_nowait(notice)
                 scene = await s.obs.request('GetCurrentProgramScene')
                 s.scene = scene['currentProgramSceneName']
+                if not getattr(s.obs, 'obs_version', ''):
+                    # Query once per connection. Failure to identify OBS must
+                    # not interrupt measurements or grant update compatibility.
+                    try:
+                        version = await s.obs.request('GetVersion')
+                        s.obs.obs_version = version.get('obsVersion', '')
+                    except Exception:
+                        pass
             else:
                 s.current_issues = []
                 s.history.frames_unavailable()

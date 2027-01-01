@@ -15,7 +15,9 @@ config=runtime/'config'/'obs-studio';profile=config/'basic'/'profiles'/'FDGCastQ
 (profile/'service.json').write_text(json.dumps({'type':'rtmp_common','settings':{'service':'Twitch','server':'auto','key':'QA-NOT-A-REAL-KEY'}}),encoding='utf-8')
 (runtime/'portable_mode.txt').touch()
 (runtime/'data'/'obs-plugins'/'fdgcast-canvas-qa').mkdir(parents=True,exist_ok=True)
-module=runtime/'obs-plugins'/'64bit'/'fdgcast-canvas-qa.dll';shutil.copy2(a.module,module)
+module=runtime/'obs-plugins'/'64bit'/'fdgcast-canvas-qa.dll'
+module.parent.mkdir(parents=True,exist_ok=True)
+shutil.copy2(a.module,module)
 try:
     for stage in (1,2):
         report=out/f'frontend-canvas-{stage}.json';env=os.environ.copy();env.pop('QT_QPA_PLATFORM',None);env.update(QT_LOGGING_TO_CONSOLE='1',FDGCAST_CANVAS_QA_STAGE=str(stage),FDGCAST_CANVAS_QA_REPORT=str(report))

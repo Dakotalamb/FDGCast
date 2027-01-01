@@ -446,11 +446,12 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(port,4455)
             self.state.obs.connected=True
         self.state.obs.connect=AsyncMock(side_effect=connect)
-        self.state.obs.request=AsyncMock(side_effect=[{}, {'outputActive':False}, {'currentProgramSceneName':'Test'}])
+        self.state.obs.request=AsyncMock(side_effect=[{}, {'outputActive':False}, {'currentProgramSceneName':'Test'}, {'obsVersion':'33.0.0'}])
         with patch('forgecast.server.asyncio.sleep',AsyncMock(side_effect=asyncio.CancelledError)):
             with self.assertRaises(asyncio.CancelledError): await poll(self.state)
         self.state.obs.connect.assert_awaited_once()
         self.assertEqual(self.state.scene,'Test')
+        self.assertEqual(self.state.obs.obs_version,'33.0.0')
 
     async def test_saved_obs_connection_failure_keeps_monitor_running(self):
         from forgecast.server import poll

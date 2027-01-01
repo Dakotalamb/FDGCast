@@ -1,48 +1,23 @@
 # FDGCast update feed: website handoff
 
-The 0.6.0 Preview Companion checks its saved HTTPS Hub address at startup,
-when pairing changes, daily after success, and hourly after a failed check.
-Connections → Updates also offers a manual check. No account token is sent.
-The OBS Control dock shows a notice when a newer release is available.
-View changes, Download installer and Later are provided. Later remembers the
-release version; a subsequent newer version appears again. Nothing installs,
-stops a stream or restarts automatically.
+Companion checks its saved HTTPS Hub at startup, when pairing changes, daily after success, and hourly after a failed check. Connections → Updates offers a manual check. These are public metadata requests; pairing codes and platform credentials are not sent.
 
-## Website work needed
+Serve `/fdgcast/releases/latest.json` directly with HTTP 200, `Content-Type: application/json` and `Cache-Control: no-cache`. No authentication or redirect is allowed. Upload and verify the installer first, then publish the manifest. Keep older release files available.
 
-Serve public JSON at **/fdgcast/releases/latest.json**, returning HTTP 200 with
-Content-Type application/json. No authentication, OAuth or redirect is needed.
-Upload the reviewed Windows installer to the public downloads location first,
-then publish the manifest. Use docs/latest-release.example.json as the template.
+Required fields: `schema_version: 1`, `version`, `platform: windows-x64`, and `download_url`. Current releases must also declare `min_obs_version: 32.2.2` and `tested_obs_versions: [32.2.2, 33.0.0]` as strings. Use the actual minimum and tested versions for future releases. Plain-text notes may contain at most 16,000 characters; the complete JSON must remain under 64 KiB. Version strings use major.minor.patch and supported preview/beta/rc suffixes.
 
-Required fields: schema_version (1), version (e.g. 0.6.0-preview), platform
-(windows-x64), download_url (HTTPS or a relative Hub path). Optional: notes
-(plain text, at most 16,000 characters), changes_url (HTTPS or relative Hub path).
-Total JSON must be under 64 KiB. Versions use major.minor.patch and optional
--preview, -beta or -rc suffixes (optionally .number). Preview versions are
-older than the stable release of the same number. Use a new version for each
-shipped build; replacing files under the same version does not trigger notices.
+FDGCast 1.0.11 checks the connected OBS WebSocket server's `GetVersion` response. Download links are enabled only when OBS meets the manifest minimum. Unknown, disconnected, malformed, or older OBS versions do not receive an enabled download link. Version information is refreshed for each connection, so switching or reconnecting OBS invalidates the old compatibility decision. Missing metadata falls back to the package's OBS 32.2.2 floor; a manifest cannot lower that floor. A future release can raise its requirement.
 
-Download/changelog links must stay on the saved Hub hostname or under the
-https://github.com/Dakotalamb/FDGCast/releases/ path. The official public GitHub release may host the installer. The Hub may also
-host a public same-host copy. Signed storage/CDN
-URLs on a different hostname are not supported by this release; use a public
-same-host download endpoint instead. The Hub itself must use HTTPS port 443.
-Keep the feed fresh (Cache-Control: no-cache is recommended). CORS is unnecessary:
-Companion fetches it server-side.
+**Older FDGCast clients ignore these new compatibility fields.** Always begin notes with “Requires OBS Studio 32.2.2 or newer on Windows x64,” and display the same requirement on the website. Do not claim that changing a JSON field blocks downloads in old executables. The updater remains informational and manual; it does not run installers or silently restart anything.
 
-The update notice is informational. Download opens the approved link using the
-user's browser; the installer remains a manual action. Close OBS and Companion
-before running it over an existing install. Existing local configuration and
-Windows-protected secrets are preserved by the installer. The feed must only
-point to an installer you have reviewed and published. This preview does not
-provide in-app binary downloading, signature verification or silent installation.
+Approved links use the saved Hub hostname or the official `https://github.com/Dakotalamb/FDGCast/releases/` and legacy `ForgeCast/releases/` paths. A website on another hostname should link to the Hub's public download endpoint. Signed external storage URLs are not supported. SHA-256 and file size belong in published metadata for independent verification; Companion does not itself download or verify installer binaries.
 
-## End-to-end acceptance check
+Generate the website handoff from a successful installer build:
 
-Install 0.6.0 Preview and pair the Hub. Publish a deliberately newer test version
-with a valid test download. Check that Companion and OBS Control show it, release
-notes open, Later persists after restarting Companion, and a further newer
-version is shown. Check that the old/current version gives no banner. Unavailable,
-malformed or oversized feeds must produce an unobtrusive update status, leaving
-streaming and chats running. Do not publish a fictitious newer version to users.
+```sh
+python packaging/build-website-handoff.py --installer /absolute/path/FDGCast-1.0.11-win-x64-setup.exe --out /absolute/path/handoff
+```
+
+The archive contains an upload tree with the exact installer, a checksum file, ready-to-serve metadata, website instructions, and release copy. Its URLs are planned publication paths, not a claim that those files are already live. Do not invent a public GitHub release URL for a candidate that has only been built as an Actions artifact.
+
+Acceptance checks: the download and manifest must return 200 without login; byte count and checksum must match; an older FDGCast version must show the new notice and explicit OBS requirement; a current updater connected to older OBS or with OBS unverified must hide download links; a compatible connected OBS must enable them. Recheck after OBS reconnects. Review release notes before public promotion.
