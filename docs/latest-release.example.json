@@ -7,7 +7,7 @@
     "32.2.2",
     "33.0.0"
   ],
-  "notes": "Requires OBS Studio 32.2.2 or newer on Windows x64. Classic Preview Dock, corrected preview rendering, resizable Control dock, improved WebSocket recovery and OBS compatibility checks for updates. Close OBS and Companion before installing.",
+  "notes": "Requires OBS Studio 32.2.2 or newer on Windows x64. Headline feature: Classic Preview Dock puts the familiar OBS preview and editing controls in a movable, resizable or floating dock. Free and optional: enable Tools \u2192 FDGCast: Classic Preview Dock. Also includes corrected preview rendering, a resizable Control dock, improved WebSocket recovery and OBS compatibility checks for updates. Close OBS and Companion before installing.",
   "download_url": "/fdgcast/releases/1.0.11/FDGCast-1.0.11-win-x64-setup.exe",
   "changes_url": "/fdgcast#release-1-0-11"
 }

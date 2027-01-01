@@ -47,21 +47,35 @@ brief = f'''# Website update: FDGCast {__version__}
 
 Update the FDGCast page on the main website and the Hub. Preserve the existing design and unrelated content.
 
-## Page copy
+## Page copy — lead with Classic Preview Dock
 
-**FDGCast {__version__} — Windows 64-bit**
+**Headline: FDGCast {__version__} introduces Classic Preview Dock**
 
-**Requires OBS Studio {MIN_OBS_VERSION} or newer.** Tested with OBS 32.2.2 and 33.0.0. Do not label this package simply “OBS 32+” or imply that OBS 32.0/32.1 is supported.
+**Subheading: The familiar OBS preview, in a dock you can move.**
 
-- Classic Preview Dock: movable, floating native OBS preview with familiar source editing and controls.
-- Corrected preview rendering when docking or floating.
+Prefer the regular OBS preview and editing controls? Classic Preview Dock puts that familiar editor inside a movable, resizable FDGCast dock. Float it onto another monitor or fit it into your OBS workspace. It is free and optional.
+
+Feature highlights:
+
+- Move and resize the preview dock to suit your workspace.
+- Float it onto another monitor.
+- Use OBS's familiar native source editing and right-click controls.
+- Keep your choice of layout: uncheck the option to return the preview to its standard OBS position.
+
+**How to enable:** OBS → Tools → FDGCast: Classic Preview Dock.
+
+**Download badge: Windows x64 · Requires OBS Studio {MIN_OBS_VERSION}+**
+
+Tested with OBS 32.2.2 and 33.0.0. Do not label this package simply “OBS 32+” or imply that OBS 32.0/32.1 is supported.
+
+Make Classic Preview Dock the hero/headline feature of this release. Put the following maintenance changes underneath it:
+
+- Corrected preview rendering when docking, floating or restoring the editor.
 - FDGCast Control can shrink; its contents scroll when space is limited.
 - Improved OBS WebSocket recovery and clearer disconnect diagnostics.
 - Compatibility-aware update notices check the connected OBS version before enabling download links.
 
-After installing, enable **Tools → FDGCast: Classic Preview Dock** in OBS. Close OBS and Companion before installing. Saved settings are preserved.
-
-Use a release section with anchor `release-{__version__.replace('.', '-')}` on `/fdgcast` for the changelog link in the manifest.
+Close OBS and Companion before installing. Saved settings are preserved. Use a release section with anchor `release-{__version__.replace('.', '-')}` on `/fdgcast` for the changelog link in the manifest.
 
 ## Upload and feed order
 
