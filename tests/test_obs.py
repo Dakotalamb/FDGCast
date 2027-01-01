@@ -126,3 +126,36 @@ class ObsRecoveryTests(unittest.IsolatedAsyncioTestCase):
         await client.request('GetStats')
         self.assertTrue(client.connected)
         self.assertFalse(client.reader.done())
+
+    async def test_temporary_stream_start_delay_keeps_socket_then_stall_recovers(self):
+        requests = 0
+        async def fake_obs(request):
+            nonlocal requests
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            await ws.send_json({'op': 0, 'd': {'rpcVersion': 1}})
+            await ws.receive_json()
+            await ws.send_json({'op': 2, 'd': {}})
+            async for message in ws:
+                requests += 1
+                # One delayed request, then a normal reply, then a persistent stall.
+                if requests == 2:
+                    d = message.json()['d']
+                    await ws.send_json({'op': 7, 'd': {'requestId': d['requestId'],
+                        'requestStatus': {'result': True}, 'responseData': {}}})
+            return ws
+        server, session = await self.start_obs(fake_obs)
+        client = ObsClient(session, lambda event: None, request_timeout=.03)
+        self.addAsyncCleanup(client.close)
+        await client.connect(server.port, '')
+        with self.assertRaises(asyncio.TimeoutError):
+            await client.request('GetStats')
+        self.assertTrue(client.connected)
+        await client.request('GetStats')
+        self.assertEqual(client.request_timeouts, 0)
+        for i in range(3):
+            with self.assertRaises(asyncio.TimeoutError):
+                await client.request('GetStats')
+            self.assertEqual(client.connected, i < 2)
+        self.assertIn('three consecutive', client.last_error)
+        self.assertFalse(client.pending)

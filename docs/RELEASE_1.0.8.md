@@ -3,7 +3,7 @@
 - Adds the optional **Tools → FDGCast: Classic Preview Dock**. It moves the existing OBS editor and source toolbar into a movable, floating dock, keeping OBS's interactive source editing, menus, scaling and Studio Mode. Uncheck the tool to restore the editor to the main window. OBS retains the dock layout across restarts. No extra preview renderer or capture is created.
 - Serializes WebSocket connection attempts so automatic recovery and manual pairing cannot replace each other's handshakes.
 - Keeps the WebSocket reader alive when an event consumer raises an exception, and subscribes only to the scene and output events FDGCast uses.
-- Closes an unresponsive socket after a request timeout so saved-connection recovery can reconnect.
+- Closes an unresponsive socket after three consecutive unanswered requests (allowing temporary encoder startup delays) so saved-connection recovery can reconnect.
 - Shows a safe connection failure reason or WebSocket close code in Companion's OBS connection settings.
 
 The reported streaming reconnect loop is not yet confirmed fixed on the affected computer. No user log has been supplied for this incident. This candidate addresses identified transport failure paths and adds diagnostic information.

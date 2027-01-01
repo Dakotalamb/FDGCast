@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 
 
 class ObsClient:
-    def __init__(self, session, event_callback):
+    def __init__(self, session, event_callback, request_timeout=8):
         self.session, self.event_callback = session, event_callback
         self.ws, self.reader = None, None
         self.pending = {}
@@ -23,6 +23,8 @@ class ObsClient:
         self.last_error = ''
         self.close_code = None
         self.connect_lock = asyncio.Lock()
+        self.request_timeout = request_timeout
+        self.request_timeouts = 0
 
     async def connect(self, port, password):
         # Manual pairing and saved-connection recovery must never replace each
@@ -53,6 +55,7 @@ class ObsClient:
         self.connected = True
         self.last_error = ''
         self.close_code = None
+        self.request_timeouts = 0
         self.reader = asyncio.create_task(self.read(self.ws))
 
     async def read(self, ws):
@@ -71,6 +74,7 @@ class ObsClient:
                         if d['requestStatus']['result']:
                             future.set_result(d.get('responseData', {}))
                         else:
+                            self.request_timeouts = 0
                             future.set_exception(RuntimeError('OBS request failed: '+str(d['requestStatus'].get('code'))))
                 elif message.get('op') == 5:
                     # A UI/event consumer failure must not kill the transport.
@@ -101,13 +105,17 @@ class ObsClient:
         self.pending[rid] = future
         try:
             await self.ws.send_json(dict(op=6, d=dict(requestType=kind, requestId=rid, requestData=data or {})))
-            return await asyncio.wait_for(future, 8)
+            result = await asyncio.wait_for(future, self.request_timeout)
+            self.request_timeouts = 0
+            return result
         except asyncio.TimeoutError:
-            # Recover an unresponsive connection instead of leaving a dead
-            # reader marked connected forever. Ordinary OBS request errors do
-            # not tear down the connection.
-            self.last_error = 'OBS did not respond to ' + kind + ' within 8 seconds.'
-            await self.close()
+            # Starting an encoder can temporarily delay OBS. Require repeated
+            # unanswered requests before recovering a genuinely stalled socket.
+            # OBS request rejections never tear down a healthy transport.
+            self.request_timeouts += 1
+            if self.request_timeouts >= 3:
+                self.last_error = 'OBS did not respond to three consecutive requests (last: ' + kind + ').'
+                await self.close()
             raise
         finally:
             self.pending.pop(rid, None)
