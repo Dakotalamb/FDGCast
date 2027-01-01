@@ -1778,7 +1778,7 @@ static void arrangeFDGCastDocks()
     });
     retry->start();
 }
-static QPointer<ClassicPreviewHost> classicPreview;
+static QPointer<ClassicPreviewDock> classicPreview;
 static QPointer<QAction> classicPreviewAction;
 static void setClassicPreview(bool enabled)
 {
@@ -1797,20 +1797,23 @@ static void setClassicPreview(bool enabled)
         return;
     }
     if (classicPreview) { showDocked(classicPreview.data()); return; }
-    auto *host = new ClassicPreviewHost(main);
-    if (!host->attach()) {
+    auto *host = new ClassicPreviewDock(main, "fdgcast-classic-preview");
+    if (!obs_frontend_add_custom_qdock("fdgcast-classic-preview", host)) {
         delete host;
+        if (classicPreviewAction) classicPreviewAction->setChecked(false);
+        return;
+    }
+    if (!host->attach()) {
+        obs_frontend_remove_dock("fdgcast-classic-preview");
+        delete host;
+        preferences.setValue("classic-preview-enabled", false);
         if (classicPreviewAction) classicPreviewAction->setChecked(false);
         blog(LOG_WARNING, "[FDGCast] Classic Preview: unsupported OBS editor layout; left in place.");
         QMessageBox::warning(main, "FDGCast Classic Preview", "This OBS version has an unfamiliar preview layout. FDGCast left it in place.");
         return;
     }
     classicPreview = host;
-    if (!obs_frontend_add_dock_by_id("fdgcast-classic-preview", "FDGCast Classic Preview", host)) {
-        host->restore(); delete host;
-        if (classicPreviewAction) classicPreviewAction->setChecked(false);
-        return;
-    }
+    if (auto *menu = main->findChild<QMenu *>("menuDocks")) menu->addAction(host->toggleViewAction());
     showDocked(host);
     preferences.setValue("classic-preview-enabled", true);
 }

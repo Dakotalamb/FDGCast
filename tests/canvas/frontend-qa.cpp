@@ -34,11 +34,10 @@ static void verifyCanvas()
         auto *original=window->centralWidget();
         auto *preview=original->findChild<QWidget *>("preview");
         require(preview,"Original interactive preview missing");
-        auto *host=new ClassicPreviewHost(window);
+        auto *host=new ClassicPreviewDock(window,"fdgcast-preview-qa");
+        require(obs_frontend_add_custom_qdock("fdgcast-preview-qa",host),"Preview dock registration failed");
         require(host->attach(),"Classic Preview attach failed");
-        require(obs_frontend_add_dock_by_id("fdgcast-preview-qa","FDGCast Preview QA",host),"Preview dock registration failed");
-        auto *dock=qobject_cast<QDockWidget *>(host->parentWidget());
-        require(dock,"Missing preview dock host");
+        auto *dock=host;
         dock->show();dock->setFloating(true);dock->resize(720,480);
         QCoreApplication::processEvents();
         require(host->findChild<QWidget *>("preview")==preview,"Interactive preview replaced");
@@ -50,6 +49,7 @@ static void verifyCanvas()
         host->restore();require(window->centralWidget()==original,"Editor ownership not restored");
         require(original->findChild<QWidget *>("preview")==preview,"Preview lost after restore");
         obs_frontend_remove_dock("fdgcast-preview-qa");
+        delete host;
         report["classic_preview_restored"]=true;
         verticalCanvasLoading=false;
         obs_video_info before{},after{};require(obs_get_video_info(&before),"Main video not initialized");

@@ -45,7 +45,7 @@ static void verifyPixel(QWidget *preview,const QString &stage)
 static void verify()
 {
     outputPath=qEnvironmentVariable("FDGCAST_PREVIEW_QA_REPORT");
-    QPointer<ClassicPreviewHost> host;
+    QPointer<ClassicPreviewDock> host;
     try {
         auto *window=static_cast<QMainWindow *>(obs_frontend_get_main_window());
         window->showNormal();window->resize(1120,820);window->move(20,20);window->raise();window->activateWindow();
@@ -61,11 +61,13 @@ static void verify()
         verifyPixel(preview,"baseline");
         SurfaceWatch watch;preview->windowHandle()->installEventFilter(&watch);
         for(int cycle=0;cycle<3;++cycle){
-            host=new ClassicPreviewHost(window);
+            host=new ClassicPreviewDock(window,"fdgcast-preview-qa");
+            require(obs_frontend_add_custom_qdock("fdgcast-preview-qa",host),"Dock registration failed");
             require(host->attach(),"Attach failed");
-            require(obs_frontend_add_dock_by_id("fdgcast-preview-qa","FDGCast Preview QA",host),"Dock registration failed");
-            auto *dock=qobject_cast<QDockWidget *>(host->parentWidget());require(dock,"Missing dock");
-            dock->show();dock->resize(720,480);dock->move(40,40);dock->raise();
+            auto *dock=host.data();
+            dock->show();
+            verifyPixel(preview,QString("initial-docked-%1").arg(cycle));
+            dock->setFloating(true);dock->resize(720,480);dock->move(40,40);dock->raise();
             verifyPixel(preview,QString("floating-%1").arg(cycle));
             dock->setFloating(false);window->raise();
             verifyPixel(preview,QString("docked-%1").arg(cycle));
